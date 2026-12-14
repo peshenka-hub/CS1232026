@@ -1,19 +1,17 @@
-/* overflow.c — «захист» від переповнення, який компілятор має право видалити.
- *
- *   ./overflow-gcc-O0 2147483647 1
- *
- * Зберіть чотири варіанти (gcc і clang, -O0 і -O2) і порівняйте вивід.
- */
+/* overflow.c – безопасная проверка переполнения без Undefined Behavior. */
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-/* Додає a і b. Повертає -1, якщо сума не вміщується в int. */
+/* Способ 1: проверка границ INT_MAX / INT_MIN до выполнения сложения.
+ * Способ 2 (эквивалентный встроенный интринсик GCC/Clang):
+ *   return __builtin_add_overflow(a, b, out) ? -1 : 0;
+ */
 static int add_checked(int a, int b, int *out)
 {
-    int s = a + b;
-    if (b > 0 && s < a)         /* «якщо додали додатне, а стало менше» */
+    if ((b > 0 && a > INT_MAX - b) || (b < 0 && a < INT_MIN - b))
         return -1;
-    *out = s;
+    *out = a + b;
     return 0;
 }
 
