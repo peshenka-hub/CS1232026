@@ -1,12 +1,4 @@
-/* buggy.c — шість невеликих функцій, у кожній по одній помилці.
- *
- *   ./buggy N        де N від 1 до 6 — запустити сценарій N
- *
- * Помилки навмисні: це матеріал для частини 3. Спершу запустіть кожен
- * сценарій звичайною збіркою і запишіть, що бачите. Потім — під ASan,
- * UBSan і Valgrind. Виправляти — лише після того, як інструменти
- * вказали на помилку, а не «на око».
- */
+/* buggy.c — шість невеликих функцій, у кожній по одній помилці (виправлено). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,7 +6,8 @@
 /* 1. Копія рядка у верхньому регістрі. */
 static char *dup_upper(const char *s)
 {
-    char *r = malloc(strlen(s));
+    /* Виправлення 1: виділяємо +1 байт під завершальний нуль-символ '\0' */
+    char *r = malloc(strlen(s) + 1);
     if (r == NULL)
         return NULL;
     strcpy(r, s);
@@ -46,8 +39,12 @@ static void scenario2(void)
     int sum = 0;
     for (struct node *p = head; p; p = p->next)
         sum += p->value;
-    for (struct node *p = head; p; p = p->next)
+    /* Виправлення 2: зберігаємо вказівник next до виклику free(p), щоб уникнути use-after-free */
+    for (struct node *p = head; p; ) {
+        struct node *next = p->next;
         free(p);
+        p = next;
+    }
     printf("sum = %d\n", sum);
 }
 
@@ -57,7 +54,8 @@ static void scenario2(void)
 static void scenario3(void)
 {
     const char *words[] = { "a", "system", "software", "is", "wordfreq" };
-    int hist[MAXLEN] = { 0 };
+    /* Виправлення 3: розмір масиву MAXLEN + 1, щоб індекс MAXLEN (8) не виходив за межі стекового буфера */
+    int hist[MAXLEN + 1] = { 0 };
     int canary = 12345;
     for (size_t i = 0; i < sizeof words / sizeof words[0]; i++) {
         size_t len = strlen(words[i]);
@@ -65,7 +63,7 @@ static void scenario3(void)
             len = MAXLEN;
         hist[len]++;
     }
-    for (int i = 1; i < MAXLEN; i++)
+    for (int i = 1; i <= MAXLEN; i++)
         printf("%d:%d ", i, hist[i]);
     printf("\ncanary = %d\n", canary);
 }
@@ -74,7 +72,8 @@ static void scenario3(void)
 static void scenario4(int argc)
 {
     const char *words[] = { "kernel", "module", "driver" };
-    int total;
+    /* Виправлення 4: ініціалізуємо накопичувач total нулем перед додаванням */
+    int total = 0;
     for (int i = 0; i < 3; i++)
         total += (int)strlen(words[i]);
     if (argc > 100)             /* argc тут лише для того, щоб компілятор
@@ -92,10 +91,11 @@ static void scenario4(int argc)
 static void scenario5(void)
 {
     const char *s = "the quick brown fox jumps over the lazy dog";
-    int h = 0;
+    /* Виправлення 5: використовуємо беззнаковий unsigned int для хешу (переповнення визначене за модулем 2^32) */
+    unsigned int h = 0;
     for (const char *p = s; *p; p++)
-        h = h * 31 + *p;
-    unsigned idx = (unsigned)h % NBUCKETS;
+        h = h * 31u + (unsigned char)*p;
+    unsigned idx = h % NBUCKETS;
     printf("bucket = %u\n", idx);
 }
 
@@ -113,6 +113,8 @@ static void scenario6(void)
     for (int i = 0; i < 3; i++) {
         char *line = make_line("kernel", i);
         printf("%s\n", line);
+        /* Виправлення 6: звільняємо пам'ять, виділену в make_line, щоб усунути витік */
+        free(line);
     }
 }
 
